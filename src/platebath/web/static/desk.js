@@ -5,7 +5,7 @@ const code = document.body.dataset.endpoint;
 const endpoint = `/api/${code}`;
 const nav = [...document.querySelectorAll('[data-stage]')];
 let currentBatch = null;
-const order = {key:'单号',zone:'作业区',estimate:'估计',interval:'估计区间',state:'处置',cost:'用量',reason:'原因码',evidence:'处理依据',drivers:'主要影响项',missing:'缺测量',hits:'命中规则'};
+const order = {key:'单号',zone:'作业区',estimate:'估计',interval:'估计区间',state:'处置',cost:'用量',reason:'原因码',evidence:'处理依据',tree_name:'用树',tree_reason:'选树原因',drivers:'主要影响项',missing:'缺测量',hits:'命中规则'};
 const visibleOrder = ['key','zone','estimate','state','cost'];
 let ledger;
 let focus = 6;
@@ -64,13 +64,17 @@ function showTables(target, records, options={}) {
         target.append(node('p','这一环节暂无记录','empty'));
         return;
     }
+    const hiddenKeys = new Set(['zone','cohort', ...(options.hiddenKeys ?? [])]);
     const groups = new Map();
     records.forEach(record => {
         const label = JSON.stringify(Object.keys(record));
         if (!groups.has(label)) groups.set(label,[]);
         groups.get(label).push(record);
     });
-    for (const group of groups.values()) target.append(rowsTable(group,Object.keys(group[0]),options));
+    for (const group of groups.values()) {
+        const keys = Object.keys(group[0]).filter(key => !hiddenKeys.has(key));
+        target.append(rowsTable(group,keys,options));
+    }
 }
 
 function renderMeasurements(card, row) {
@@ -120,6 +124,9 @@ function showDetail() {
     const panel = ledger.sections[focus];
     byId('detail-title').textContent = panel.title;
     byId('detail-note').textContent = panel.summary;
+    if (panel.tree_audit_title) {
+        card.append(node('h3', panel.tree_audit_title, 'inner-heading'));
+    }
     if (panel.operating_rows?.length) {
         const plan = node('details',undefined,'rejected');
         plan.append(node('summary',`${panel.operating_title} · ${panel.operating_rows.length} 条`));
@@ -151,7 +158,7 @@ function showQueue() {
     const sought = byId('filter').value.trim().toLocaleLowerCase('zh-CN');
     const state = byId('status-filter').value;
     const rows = ledger.rows.filter(item => (!state || item.state === state) &&
-          (!sought || [item.key,item.zone,item.reason,item.evidence].some(text => text.toLocaleLowerCase('zh-CN').includes(sought))));
+          (!sought || [item.key,item.zone,item.reason,item.evidence,item.tree_name,item.tree_reason].some(text => String(text ?? '').toLocaleLowerCase('zh-CN').includes(sought))));
     byId('row-count').textContent = `${rows.length}/${ledger.rows.length} 条`;
     byId('work-rows').replaceChildren(rows.length ? rowsTable(rows,visibleOrder,{labels:order,choose:inspect}) : node('p','当前条件下没有匹配单据','empty'));
 }

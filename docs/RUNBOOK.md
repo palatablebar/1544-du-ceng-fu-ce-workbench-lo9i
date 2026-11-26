@@ -11,6 +11,8 @@
 
 导入 JSON 对象时 `records` 为 1–2500 条单据，`as_of` 为整数工日；默认第 96 日。额度接受 1–60，策略接受 `balanced` 或 `focus`。入站异常保留于第一环节。整批缺少成熟窗口时响应 422 并给出原因。
 
+`/overview` 与 `/run` 的 `tree_decisions`、`zone_trees` 以及“厚差树”环节记录每区选中的原树/候选树、原因码、双方 MAE 和超线漏判数；当班行内的 `tree_decision` 是同一选择的单据级证据。
+
 ```sh
 docker compose exec -T app python -m platebath.entry evaluate --input sample_data/hanger_tickets_sample.json --capacity 9
 ```

@@ -2,10 +2,30 @@ from hashlib import sha256
 from math import fsum, isfinite, sqrt
 from statistics import median
 
+from ..bath_lots.contracts import WindowRule
 from .contracts import MODEL_NAME, Fit, Prediction
 from .baseline import baseline_review
 from .diagnostics import explain_thickness_tree
 from .tree_model import fit_kernel, score_kernel
+from .approval import (
+    APPROVED,
+    CANDIDATE,
+    CANDIDATE_UNAVAILABLE,
+    MAE_NOT_LOWER,
+    MAE_TIE,
+    MORE_MISSES,
+    NO_OVER_LINE,
+    NO_REPLAY,
+    ORIGINAL,
+    ZoneTreeDecision,
+    approve_zone_trees,
+    blend_predictions,
+    decide_zone,
+    decision_map,
+    paired_replay,
+    whole_shift_mae,
+    zone_tree_map,
+)
 
 
 def train_series(history):
@@ -32,6 +52,48 @@ def fit_model(history, feature_stamp):
     return Fit(MODEL_NAME,feature_stamp,digest,fitted,(*details,('实绩中位',centre),('实绩中位根偏差',spread)))
 
 
+def _ordered_history(history):
+    return tuple(sorted(history, key=lambda row: (row.day, row.key)))
+
+
+def _span_bounds(train_span):
+    span = train_span or WindowRule.standard().train
+    if isinstance(span, (tuple, list)):
+        return int(span[0]), int(span[1])
+    return span.begin, span.end
+
+
+def late_window_rows(history, train_span=None):
+    """Return tickets in the chronological second half of the fit window."""
+    ordered = _ordered_history(history)
+    begin, end = _span_bounds(train_span)
+    middle = begin + (end - begin) // 2
+    return tuple(row for row in ordered if middle <= row.day < end)
+
+
+def chronological_half(history):
+    ordered = train_series(history)
+    return ordered[len(ordered) // 2:]
+
+
+def fit_candidate_model(history, feature_stamp, train_span=None):
+    ordered = _ordered_history(history)
+    if train_span is None:
+        # Unit callers provide the ordered fit series rather than a calendar.
+        late = ordered[len(ordered) // 2:]
+    else:
+        late = late_window_rows(ordered, train_span)
+        if len(late) < 8:
+            # Uneven mature labels can leave the fixed half under-populated.
+            late = ordered[len(ordered) // 2:]
+    candidate_fit = fit_model(late, feature_stamp)
+    return candidate_fit
+
+
+train_candidate_model = fit_candidate_model
+train_candidate = fit_candidate_model
+
+
 def predict_one(fit, sample):
     predicted, coefficients = score_kernel(fit.parameters,sample)
     inspected = (predicted,*coefficients)
@@ -53,6 +115,19 @@ def compare_batches(fit, groups, feature_stamp):
     separate = tuple(prediction for group in groups for prediction in predict(fit, group, feature_stamp))
     return separate == predict(fit, (row for group in groups for row in group), feature_stamp)
 
+
+# Descriptive aliases used by the zone-tree approval/workbench layer.
+select_zone_tree = decide_zone
+choose_zone_tree = decide_zone
+select_tree = decide_zone
+decide_tree = decide_zone
+choose_tree = decide_zone
+compare_zone_trees = approve_zone_trees
+compare_trees = approve_zone_trees
+select_zone_trees = approve_zone_trees
+choose_trees = approve_zone_trees
+select_tree_map = zone_tree_map
+choose_tree_map = zone_tree_map
 
 def inspection_rows(fit, sections):
     """Return model-specific evidence for the current run without retraining."""
